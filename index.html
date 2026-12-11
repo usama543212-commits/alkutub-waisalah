@@ -98,6 +98,16 @@
   <div id="fawaidList"><div class="empty">لا توجد فوائد بعد</div></div>
 </section>
 
+<!-- النسخ الاحتياطي والاسترجاع -->
+<section class="card">
+  <h2>💾 النسخ الاحتياطي والاسترجاع</h2>
+  <p>احفظ نسخة احتياطية من كل كتبك وفوائدك في ملف واحد، واحتفظ بالملف في مكان آمن (مثل Google Drive أو على جهازك)، لكي تستطيع استرجاع كتبك لو حُذفت من البرنامج أو من الجهاز.</p>
+  <input type="file" id="backupInput" accept="application/json,.json" style="display:none">
+  <button id="exportBtn">⬇️ تصدير نسخة احتياطية</button>
+  <button class="secondary" onclick="document.getElementById('backupInput').click()">⬆️ استرجاع نسخة احتياطية</button>
+  <div class="status" id="backupStatus"></div>
+</section>
+
 <footer>برنامج الكتب والصلاة — يعمل من المتصفح مباشرة، وكتبك وفوائدك محفوظة على جهازك.</footer>
 
 <script>
@@ -317,6 +327,97 @@ document.getElementById("addFaidaBtn").addEventListener("click", ()=>{
   document.getElementById("faidaTitle").value = "";
   document.getElementById("faidaText").value = "";
   listFawaid();
+});
+
+/* ============ النسخ الاحتياطي والاسترجاع ============ */
+function idbRequest(req){
+  return new Promise((res, rej)=>{ req.onsuccess = ()=>res(req.result); req.onerror = ()=>rej(req.error); });
+}
+function blobToBase64(blob){
+  return new Promise((res, rej)=>{
+    const r = new FileReader();
+    r.onload = ()=>res(String(r.result).split(",")[1]);
+    r.onerror = rej;
+    r.readAsDataURL(blob);
+  });
+}
+function base64ToBlob(b64){
+  const bin = atob(b64);
+  const arr = new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++) arr[i] = bin.charCodeAt(i);
+  return new Blob([arr], { type:"application/pdf" });
+}
+
+document.getElementById("exportBtn").addEventListener("click", async ()=>{
+  const status = document.getElementById("backupStatus");
+  try {
+    if(!db){ status.textContent = "قاعدة الكتب غير جاهزة بعد — أعد تحميل الصفحة وحاول مجدداً"; return; }
+    status.textContent = "جارٍ تجهيز النسخة الاحتياطية…";
+    const books = await idbRequest(dbTx("readonly").getAll());
+    const booksOut = [];
+    for(const b of books){
+      booksOut.push({ name:b.name, date:b.date, data: await blobToBase64(b.data) });
+    }
+    const backup = {
+      app:"alkutub-walsalah", version:1,
+      date:new Date().toISOString(),
+      books: booksOut,
+      fawaid: getFawaid(),
+      fajrOffset: localStorage.getItem("fajrOffset") || "0"
+    };
+    const blob = new Blob([JSON.stringify(backup)], { type:"application/json" });
+    const a = document.createElement("a");
+    const d = new Date();
+    a.href = URL.createObjectURL(blob);
+    a.download = `alkutub-walsalah-backup-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}.json`;
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href), 60000);
+    status.textContent = `✅ تم تصدير النسخة الاحتياطية: ${booksOut.length} كتاب و ${backup.fawaid.length} فائدة — احفظ الملف في مكان آمن (مثل Google Drive)`;
+  } catch(e) {
+    status.textContent = "❌ تعذّر تصدير النسخة الاحتياطية: " + e.message;
+  }
+});
+
+document.getElementById("backupInput").addEventListener("change", async e=>{
+  const status = document.getElementById("backupStatus");
+  const f = e.target.files[0];
+  e.target.value = "";
+  if(!f) return;
+  try {
+    if(!db){ status.textContent = "قاعدة الكتب غير جاهزة بعد — أعد تحميل الصفحة وحاول مجدداً"; return; }
+    const backup = JSON.parse(await f.text());
+    if(!backup || !Array.isArray(backup.books) || !Array.isArray(backup.fawaid)){
+      status.textContent = "❌ هذا الملف ليس نسخة احتياطية صالحة من برنامج الكتب والصلاة";
+      return;
+    }
+    const ok = confirm(
+      `سيتم استرجاع ${backup.books.length} كتاب و ${backup.fawaid.length} فائدة من النسخة الاحتياطية.\n` +
+      `• الكتب ستُضاف إلى مكتبتك الحالية (والكتاب الموجود بنفس الاسم والتاريخ لن يتكرر).\n` +
+      `• الفوائد الحالية ستُستبدل بفوائد النسخة الاحتياطية.\n` +
+      `• سيُستعاد إعداد منبّه الفجر المحفوظ في النسخة.\n\nهل تريد المتابعة؟`
+    );
+    if(!ok){ status.textContent = "تم إلغاء الاسترجاع — لم يتغير شيء"; return; }
+    status.textContent = "جارٍ استرجاع النسخة الاحتياطية…";
+    const existing = await idbRequest(dbTx("readonly").getAll());
+    const seen = new Set(existing.map(b => b.name + "|" + b.date));
+    let addedBooks = 0, skipped = 0;
+    for(const b of backup.books){
+      if(seen.has(b.name + "|" + b.date)){ skipped++; continue; }
+      await idbRequest(dbTx("readwrite").add({ name:b.name, date:b.date, data: base64ToBlob(b.data) }));
+      seen.add(b.name + "|" + b.date);
+      addedBooks++;
+    }
+    saveFawaid(backup.fawaid);
+    if(backup.fajrOffset !== undefined){
+      localStorage.setItem("fajrOffset", String(backup.fajrOffset));
+      fajrOffsetSel.value = String(backup.fajrOffset);
+    }
+    listBooks();
+    listFawaid();
+    status.textContent = `✅ تم الاسترجاع بنجاح: أُضيف ${addedBooks} كتاب${skipped ? ` (وتخطّينا ${skipped} مكرراً)` : ""}، واستُعيدت ${backup.fawaid.length} فائدة`;
+  } catch(err) {
+    status.textContent = "❌ تعذّر قراءة ملف النسخة الاحتياطية: " + err.message;
+  }
 });
 
 function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
