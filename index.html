@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>الكتب والصلاة</title>
+<style>
+  :root { --gold:#b8860b; --gold-light:#f5e6c4; --brown:#5d4037; --bg:#fdf8ee; --card:#fffdf7; --green:#2e7d32; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:"Segoe UI",Tahoma,Arial,sans-serif; background:var(--bg); color:#333; line-height:1.7; padding:12px; }
+  header { text-align:center; padding:18px 10px 8px; }
+  header h1 { color:var(--brown); font-size:28px; }
+  header p { color:#8d6e63; }
+  .card { background:var(--card); border:1px solid #e8dcc0; border-radius:14px; padding:16px; margin:14px auto; max-width:640px; box-shadow:0 2px 8px rgba(0,0,0,.06); }
+  .card h2 { color:var(--brown); font-size:20px; margin-bottom:10px; border-bottom:2px solid var(--gold-light); padding-bottom:6px; }
+  .next-prayer { text-align:center; background:linear-gradient(135deg,#fff8e1,#ffecb3); border-radius:12px; padding:14px; margin-bottom:12px; }
+  .next-prayer .name { font-size:22px; font-weight:bold; color:var(--brown); }
+  .next-prayer .count { font-size:30px; font-weight:bold; color:var(--gold); direction:ltr; }
+  .times { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .time-row { display:flex; justify-content:space-between; background:#faf6ec; border-radius:8px; padding:8px 12px; }
+  .time-row.next { background:#ffe082; font-weight:bold; }
+  .time-row .t { direction:ltr; font-weight:bold; }
+  .hijri { text-align:center; color:#8d6e63; font-size:14px; margin-top:8px; }
+  button { background:var(--gold); color:#fff; border:none; border-radius:8px; padding:9px 16px; font-size:15px; cursor:pointer; margin:4px 2px; font-family:inherit; }
+  button:hover { opacity:.9; }
+  button.secondary { background:#8d6e63; }
+  button.danger { background:#c62828; }
+  button.small { padding:5px 10px; font-size:13px; }
+  input[type="text"], textarea, select { width:100%; padding:9px; border:1px solid #d7ccc8; border-radius:8px; font-size:15px; font-family:inherit; margin:6px 0; }
+  textarea { min-height:90px; resize:vertical; }
+  .item { background:#faf6ec; border-radius:10px; padding:10px 12px; margin:8px 0; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
+  .item .title { font-weight:bold; }
+  .item .meta { font-size:12px; color:#8d6e63; }
+  .empty { color:#999; text-align:center; padding:10px; }
+  .status { text-align:center; font-size:14px; color:var(--green); min-height:22px; }
+  .viewer { width:100%; height:70vh; border:1px solid #d7ccc8; border-radius:10px; display:none; margin-top:10px; }
+  .settings label { display:block; margin:10px 0 4px; font-weight:bold; color:var(--brown); }
+  footer { text-align:center; color:#aaa; font-size:12px; padding:16px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>📚 الكتب والصلاة 🕌</h1>
+  <p>مكتبتك وكتاب فوائدك وأوقات الصلاة — كفر الزيات، الغربية</p>
+</header>
+
+<!-- أوقات الصلاة -->
+<section class="card">
+  <h2>🕌 أوقات الصلاة</h2>
+  <div class="next-prayer">
+    <div>الصلاة القادمة</div>
+    <div class="name" id="nextName">—</div>
+    <div class="count" id="countdown">--:--:--</div>
+    <div id="nextTime">—</div>
+  </div>
+  <div class="times" id="timesList"></div>
+  <div class="hijri" id="hijriDate"></div>
+  <div class="status" id="prayerStatus">جارٍ تحميل أوقات الصلاة…</div>
+</section>
+
+<!-- التنبيهات الصوتية -->
+<section class="card settings">
+  <h2>🔔 التنبيهات الصوتية</h2>
+  <p>قبل كل صلاة بعشر دقائق: «اقتربت الصلاة» — وعند دخول الوقت: «الله أكبر الله أكبر».</p>
+  <button id="activateBtn">تفعيل التنبيهات الصوتية</button>
+  <button id="notifyBtn" class="secondary">تفعيل إشعارات المتصفح</button>
+  <div class="status" id="audioStatus"></div>
+  <label>منبّه الفجر (قبل الفجر بـ):</label>
+  <select id="fajrOffset">
+    <option value="0">بدون منبّه</option>
+    <option value="30">30 دقيقة</option>
+    <option value="60">ساعة واحدة</option>
+    <option value="120">ساعتين</option>
+  </select>
+  <div>
+    <strong>تجربة الأصوات:</strong><br>
+    <button class="small" onclick="speak('اقتربت الصلاة')">تجربة: اقتربت الصلاة</button>
+    <button class="small" onclick="speak('الله أكبر الله أكبر')">تجربة: الله أكبر الله أكبر</button>
+    <button class="small" onclick="speak('استيقظ يا أسامة، إن الله ينادي: هل من مستغفر فأغفر له، هل من سائل فأعطيه')">تجربة: منبّه الفجر</button>
+  </div>
+</section>
+
+<!-- مكتبتي -->
+<section class="card">
+  <h2>📖 مكتبتي</h2>
+  <input type="file" id="pdfInput" accept="application/pdf" style="display:none">
+  <button onclick="document.getElementById('pdfInput').click()">➕ إضافة كتاب PDF</button>
+  <div id="booksList"><div class="empty">لا توجد كتب بعد — أضف أول كتاب</div></div>
+  <iframe id="pdfViewer" class="viewer" title="قارئ الكتاب"></iframe>
+</section>
+
+<!-- كتاب فوائدي -->
+<section class="card">
+  <h2>✍️ كتاب فوائدي</h2>
+  <input type="text" id="faidaTitle" placeholder="عنوان الفائدة">
+  <textarea id="faidaText" placeholder="اكتب الفائدة هنا…"></textarea>
+  <button id="addFaidaBtn">➕ إضافة الفائدة</button>
+  <div id="fawaidList"><div class="empty">لا توجد فوائد بعد</div></div>
+</section>
+
+<footer>برنامج الكتب والصلاة — يعمل من المتصفح مباشرة، وكتبك وفوائدك محفوظة على جهازك.</footer>
+
+<script>
+/* ============ أوقات الصلاة ============ */
+const CITY_LAT = 30.82, CITY_LON = 30.81, METHOD = 5; // كفر الزيات — الهيئة المصرية العامة للمساحة
+const FALLBACK = { Fajr:"05:11", Dhuhr:"11:50", Asr:"14:37", Maghrib:"16:56", Isha:"18:19" };
+const NAMES = { Fajr:"الفجر", Dhuhr:"الظهر", Asr:"العصر", Maghrib:"المغرب", Isha:"العشاء" };
+let timings = null, hijriStr = "";
+
+function toMinutes(t){ const [h,m]=t.split(":").map(Number); return h*60+m; }
+function fmtTime(t){ let [h,m]=t.split(":").map(Number); const ap = h>=12 ? "م" : "ص"; h = h%12 || 12; return h+":"+String(m).padStart(2,"0")+" "+ap; }
+
+async function loadTimings(){
+  try {
+    const r = await fetch(`https://api.aladhan.com/v1/timings?latitude=${CITY_LAT}&longitude=${CITY_LON}&method=${METHOD}`);
+    const j = await r.json();
+    timings = j.data.timings;
+    const h = j.data.date.hijri;
+    hijriStr = `${h.day} ${h.month.ar} ${h.year} هـ`;
+    document.getElementById("prayerStatus").textContent = "تم تحديث أوقات الصلاة من Aladhan";
+  } catch(e) {
+    timings = FALLBACK;
+    document.getElementById("prayerStatus").textContent = "تعذّر الاتصال — تُعرض أوقات افتراضية";
+  }
+  renderTimes();
+}
+
+function renderTimes(){
+  const list = document.getElementById("timesList");
+  list.innerHTML = "";
+  const next = nextPrayer();
+  for (const k of ["Fajr","Dhuhr","Asr","Maghrib","Isha"]) {
+    const div = document.createElement("div");
+    div.className = "time-row" + (next && next.key===k ? " next" : "");
+    div.innerHTML = `<span>${NAMES[k]}</span><span class="t">${fmtTime(timings[k])}</span>`;
+    list.appendChild(div);
+  }
+  document.getElementById("hijriDate").textContent = hijriStr;
+}
+
+function nextPrayer(){
+  if(!timings) return null;
+  const now = new Date(), cur = now.getHours()*60 + now.getMinutes();
+  for (const k of ["Fajr","Dhuhr","Asr","Maghrib","Isha"]) {
+    if (toMinutes(timings[k]) > cur) return { key:k, mins: toMinutes(timings[k]) };
+  }
+  return { key:"Fajr", mins: toMinutes(timings.Fajr)+1440 }; // فجر الغد
+}
+
+function tickCountdown(){
+  if(!timings) return;
+  const n = nextPrayer();
+  const now = new Date();
+  const target = new Date(now); target.setHours(0,0,0,0);
+  target.setMinutes(n.mins);
+  let diff = Math.max(0, target - now);
+  const h = Math.floor(diff/3600000), m = Math.floor(diff%3600000/60000), s = Math.floor(diff%60000/1000);
+  document.getElementById("nextName").textContent = NAMES[n.key];
+  document.getElementById("countdown").textContent =
+    String(h).padStart(2,"0")+":"+String(m).padStart(2,"0")+":"+String(s).padStart(2,"0");
+  document.getElementById("nextTime").textContent = "الأذان " + fmtTime(timings[n.key]);
+}
+
+/* ============ الصوت والتنبيهات ============ */
+let audioOn = false;
+const announced = new Set();
+function speak(text){
+  if(!("speechSynthesis" in window)){ alert("المتصفح لا يدعم النطق الصوتي"); return; }
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "ar-EG"; u.rate = 0.9;
+  speechSynthesis.speak(u);
+}
+document.getElementById("activateBtn").addEventListener("click", ()=>{
+  audioOn = true;
+  speak("تم تفعيل التنبيهات الصوتية");
+  document.getElementById("audioStatus").textContent = "✅ التنبيهات الصوتية مفعّلة — اترك الصفحة مفتوحة ليصلك التنبيه";
+});
+document.getElementById("notifyBtn").addEventListener("click", async ()=>{
+  if(!("Notification" in window)){ alert("المتصفح لا يدعم الإشعارات"); return; }
+  const p = await Notification.requestPermission();
+  document.getElementById("audioStatus").textContent = p==="granted" ? "✅ تم تفعيل الإشعارات" : "لم يتم منح إذن الإشعارات";
+});
+function notify(title, body){
+  if("Notification" in window && Notification.permission==="granted"){
+    try { new Notification(title, { body }); } catch(e){}
+  }
+}
+const fajrOffsetSel = document.getElementById("fajrOffset");
+fajrOffsetSel.value = localStorage.getItem("fajrOffset") || "0";
+fajrOffsetSel.addEventListener("change", ()=> localStorage.setItem("fajrOffset", fajrOffsetSel.value));
+
+function checkAlerts(){
+  if(!timings) return;
+  const now = new Date(), cur = now.getHours()*60 + now.getMinutes();
+  const today = now.toDateString();
+  for (const k of ["Fajr","Dhuhr","Asr","Maghrib","Isha"]) {
+    const t = toMinutes(timings[k]);
+    const key10 = today+"-10-"+k, key0 = today+"-0-"+k;
+    if (cur === t-10 && !announced.has(key10)) {
+      announced.add(key10);
+      if(audioOn) speak("اقتربت الصلاة");
+      notify("اقتربت الصلاة", "بقي عشر دقائق على صلاة " + NAMES[k]);
+    }
+    if (cur === t && !announced.has(key0)) {
+      announced.add(key0);
+      if(audioOn) speak("الله أكبر الله أكبر");
+      notify("حان وقت الصلاة", "حان الآن وقت صلاة " + NAMES[k]);
+    }
+  }
+  const off = parseInt(fajrOffsetSel.value || "0", 10);
+  if (off > 0) {
+    const keyF = today+"-fajr-"+off;
+    if (cur === toMinutes(timings.Fajr)-off && !announced.has(keyF)) {
+      announced.add(keyF);
+      if(audioOn) speak("استيقظ يا أسامة، إن الله ينادي: هل من مستغفر فأغفر له، هل من سائل فأعطيه");
+      notify("منبّه الفجر", "استيقظ يا أسامة، إن الله ينادي");
+    }
+  }
+}
+
+/* ============ مكتبتي (IndexedDB) ============ */
+let db;
+function openDB(){
+  return new Promise((res, rej)=>{
+    const req = indexedDB.open("kutub-walsalah", 1);
+    req.onupgradeneeded = e => { e.target.result.createObjectStore("books", { keyPath:"id", autoIncrement:true }); };
+    req.onsuccess = e => { db = e.target.result; res(); };
+    req.onerror = rej;
+  });
+}
+function dbTx(mode){ return db.transaction("books", mode).objectStore("books"); }
+
+document.getElementById("pdfInput").addEventListener("change", async e=>{
+  const f = e.target.files[0]; if(!f) return;
+  const buf = await f.arrayBuffer();
+  const req = dbTx("readwrite").add({ name:f.name, data:new Blob([buf], {type:"application/pdf"}), date:new Date().toISOString() });
+  req.onsuccess = ()=>{ listBooks(); alert("تم حفظ الكتاب: " + f.name); };
+  e.target.value = "";
+});
+
+function listBooks(){
+  const req = dbTx("readonly").getAll();
+  req.onsuccess = ()=>{
+    const list = document.getElementById("booksList");
+    const books = req.result || [];
+    if(!books.length){ list.innerHTML = '<div class="empty">لا توجد كتب بعد — أضف أول كتاب</div>'; return; }
+    list.innerHTML = "";
+    books.forEach(b=>{
+      const div = document.createElement("div");
+      div.className = "item";
+      div.innerHTML = `<div><div class="title">${escapeHtml(b.name)}</div><div class="meta">${new Date(b.date).toLocaleDateString("ar-EG")}</div></div>`;
+      const openBtn = document.createElement("button");
+      openBtn.className = "small"; openBtn.textContent = "📖 قراءة";
+      openBtn.onclick = ()=>{
+        const v = document.getElementById("pdfViewer");
+        v.src = URL.createObjectURL(b.data);
+        v.style.display = "block";
+        v.scrollIntoView({ behavior:"smooth" });
+      };
+      const updBtn = document.createElement("button");
+      updBtn.className = "small secondary"; updBtn.textContent = "🔄 تحديث";
+      updBtn.onclick = ()=>{
+        const inp = document.createElement("input");
+        inp.type = "file"; inp.accept = "application/pdf";
+        inp.onchange = async ()=>{
+          const f = inp.files[0]; if(!f) return;
+          const buf = await f.arrayBuffer();
+          b.data = new Blob([buf], {type:"application/pdf"});
+          b.name = f.name; b.date = new Date().toISOString();
+          dbTx("readwrite").put(b).onsuccess = ()=>{ listBooks(); alert("تم تحديث الكتاب"); };
+        };
+        inp.click();
+      };
+      const delBtn = document.createElement("button");
+      delBtn.className = "small danger"; delBtn.textContent = "🗑 حذف";
+      delBtn.onclick = ()=>{ if(confirm("حذف الكتاب «"+b.name+"»؟")) dbTx("readwrite").delete(b.id).onsuccess = listBooks; };
+      div.append(openBtn, updBtn, delBtn);
+      list.appendChild(div);
+    });
+  };
+}
+
+/* ============ كتاب فوائدي (localStorage) ============ */
+function getFawaid(){ try { return JSON.parse(localStorage.getItem("fawaid")||"[]"); } catch(e){ return []; } }
+function saveFawaid(a){ localStorage.setItem("fawaid", JSON.stringify(a)); }
+function listFawaid(){
+  const list = document.getElementById("fawaidList");
+  const items = getFawaid();
+  if(!items.length){ list.innerHTML = '<div class="empty">لا توجد فوائد بعد</div>'; return; }
+  list.innerHTML = "";
+  items.forEach((f, i)=>{
+    const div = document.createElement("div");
+    div.className = "item";
+    div.innerHTML = `<div><div class="title">${escapeHtml(f.title||"فائدة")}</div><div>${escapeHtml(f.text)}</div></div>`;
+    const editBtn = document.createElement("button");
+    editBtn.className = "small secondary"; editBtn.textContent = "✏️ تعديل";
+    editBtn.onclick = ()=>{
+      document.getElementById("faidaTitle").value = f.title;
+      document.getElementById("faidaText").value = f.text;
+      const arr = getFawaid(); arr.splice(i,1); saveFawaid(arr); listFawaid();
+      document.getElementById("faidaTitle").focus();
+    };
+    const delBtn = document.createElement("button");
+    delBtn.className = "small danger"; delBtn.textContent = "🗑 حذف";
+    delBtn.onclick = ()=>{ if(confirm("حذف هذه الفائدة؟")){ const arr=getFawaid(); arr.splice(i,1); saveFawaid(arr); listFawaid(); } };
+    div.append(editBtn, delBtn);
+    list.appendChild(div);
+  });
+}
+document.getElementById("addFaidaBtn").addEventListener("click", ()=>{
+  const title = document.getElementById("faidaTitle").value.trim();
+  const text = document.getElementById("faidaText").value.trim();
+  if(!text){ alert("اكتب نص الفائدة أولاً"); return; }
+  const arr = getFawaid(); arr.unshift({ title, text, date:new Date().toISOString() });
+  saveFawaid(arr);
+  document.getElementById("faidaTitle").value = "";
+  document.getElementById("faidaText").value = "";
+  listFawaid();
+});
+
+function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+/* ============ التشغيل ============ */
+(async function init(){
+  await loadTimings();
+  setInterval(tickCountdown, 1000);
+  setInterval(checkAlerts, 20000);
+  checkAlerts();
+  setInterval(()=>{ const n=new Date(); if(n.getHours()===0 && n.getMinutes()<2) loadTimings(); }, 60000); // تحديث يومي
+  try { await openDB(); listBooks(); } catch(e){ document.getElementById("booksList").innerHTML = '<div class="empty">المتصفح لا يدعم حفظ الكتب (IndexedDB)</div>'; }
+  listFawaid();
+})();
+</script>
+</body>
+</html>
